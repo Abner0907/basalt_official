@@ -118,10 +118,8 @@ stages:
       mkdir -p "${ARTIFACT_RELEASE_DIR}"
       cp -a "${CI_PROJECT_DIR}/data" "${CI_PROJECT_DIR}/artifacts/release/data"
       STRIP_BIN=""
-      STRIP_ARGS=()
       if command -v llvm-strip >/dev/null 2>&1; then
         STRIP_BIN="llvm-strip"
-        STRIP_ARGS=(--allow-broken-links)
       elif command -v strip >/dev/null 2>&1; then
         STRIP_BIN="strip"
       else
@@ -135,7 +133,7 @@ stages:
           file_output="$(file -b "${artifact_path}" 2>/dev/null || true)"
           case "${file_output}" in
             ELF*"executable"*|ELF*"shared object"*)
-              "${STRIP_BIN}" "${STRIP_ARGS[@]}" "${artifact_path}"
+              "${STRIP_BIN}" "${artifact_path}"
               ;;
           esac
         done < <(find "${CI_PROJECT_DIR}/artifacts/release/bin" "${CI_PROJECT_DIR}/artifacts/release/lib" -type f | sort)
