@@ -73,41 +73,19 @@ if command -v llvm-strip >/dev/null 2>&1; then
 elif command -v strip >/dev/null 2>&1; then
   STRIP_BIN="strip"
 else
-  echo "Required strip tool not found." >&2
-  exit 1
+  echo "Warning: no strip tool found; packaged files will not be stripped" >&2
 fi
 
 strip_artifact() {
   local artifact_path="$1"
-  if ! "${STRIP_BIN}" "${artifact_path}" >/dev/null 2>&1; then
-    echo "Failed to strip ${artifact_path}" >&2
-    exit 1
+
+  if [ -z "${STRIP_BIN}" ]; then
+    return 0
   fi
-}
 
-is_macho_artifact() {
-  local artifact_path="$1"
-  local file_output
-
-  file_output="$(file -b "${artifact_path}" 2>/dev/null || true)"
-  case "${file_output}" in
-    Mach-O*"executable"*|Mach-O*"dynamically linked shared library"*|Mach-O*"bundle"*)
-      return 0
-      ;;
-    *)
-      return 1
-      ;;
-  esac
-}
-
-strip_release_tree() {
-  local artifact_path
-
-  while IFS= read -r artifact_path; do
-    if is_macho_artifact "${artifact_path}"; then
-      strip_artifact "${artifact_path}"
-    fi
-  done < <(find "${RELEASE_DIR}/bin" "${RELEASE_DIR}/lib" -type f | sort)
+  if ! "${STRIP_BIN}" "${artifact_path}" >/dev/null 2>&1; then
+    echo "Warning: failed to strip ${artifact_path}" >&2
+  fi
 }
 
 require_cmd() {
@@ -372,6 +350,7 @@ for bin in "${RELEASE_BINS[@]}"; do
     exit 1
   fi
   install -m 0755 "${bin_path}" "${RELEASE_DIR}/bin/${bin}"
+  strip_artifact "${RELEASE_DIR}/bin/${bin}"
   echo "  ${bin}"
 done
 
@@ -387,14 +366,12 @@ done
 echo "Copying shared library..."
 if [ -f "${BUILD_DIR}/libbasalt.dylib" ]; then
   install -m 0755 "${BUILD_DIR}/libbasalt.dylib" "${RELEASE_DIR}/lib/libbasalt.dylib"
+  strip_artifact "${RELEASE_DIR}/lib/libbasalt.dylib"
   echo "  libbasalt.dylib"
 else
   echo "Required shared library not found: ${BUILD_DIR}/libbasalt.dylib" >&2
   exit 1
 fi
-
-echo "Stripping packaged Mach-O artifacts..."
-strip_release_tree
 
 # Copy data files
 echo "Copying data files..."

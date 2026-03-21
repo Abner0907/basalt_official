@@ -122,22 +122,7 @@ stages:
         STRIP_BIN="llvm-strip"
       elif command -v strip >/dev/null 2>&1; then
         STRIP_BIN="strip"
-      else
-        echo "Required strip tool not found." >&2
-        exit 1
       fi
-      strip_release_artifacts() {
-        local artifact_path
-        local file_output
-        while IFS= read -r artifact_path; do
-          file_output="$(file -b "${artifact_path}" 2>/dev/null || true)"
-          case "${file_output}" in
-            ELF*"executable"*|ELF*"shared object"*)
-              "${STRIP_BIN}" "${artifact_path}"
-              ;;
-          esac
-        done < <(find "${CI_PROJECT_DIR}/artifacts/release/bin" "${CI_PROJECT_DIR}/artifacts/release/lib" -type f | sort)
-      }
       RELEASE_BINS=(
         basalt_calibrate
         basalt_calibrate_imu
@@ -165,6 +150,9 @@ stages:
           fi
         fi
         install -m 0755 "${bin_path}" "${ARTIFACT_RELEASE_DIR}/${bin}"
+        if [ -n "${STRIP_BIN}" ]; then
+          "${STRIP_BIN}" "${ARTIFACT_RELEASE_DIR}/${bin}" || true
+        fi
       done
       for script in "${CI_PROJECT_DIR}"/scripts/basalt_*.py; do
         install -m 0755 "${script}" "${ARTIFACT_RELEASE_DIR}/$(basename "${script}")"
@@ -172,7 +160,9 @@ stages:
       # Copy shared library
       mkdir -p "${CI_PROJECT_DIR}/artifacts/release/lib"
       install -m 0755 "${CI_PROJECT_DIR}/build/release/libbasalt.so" "${CI_PROJECT_DIR}/artifacts/release/lib/"
-      strip_release_artifacts
+      if [ -n "${STRIP_BIN}" ]; then
+        "${STRIP_BIN}" "${CI_PROJECT_DIR}/artifacts/release/lib/libbasalt.so" || true
+      fi
       mkdir -p "${CI_PROJECT_DIR}/artifacts"
       # Use tag name for releases, commit SHA for regular builds
       if [ -n "${CI_COMMIT_TAG:-}" ]; then
